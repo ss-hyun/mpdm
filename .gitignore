@@ -1,0 +1,8 @@
+# Lecture slides and other PDFs stay on this computer.
+*.pdf
+
+# The site before the map became its start, kept as a backup.
+site-legacy/
+
+# The references for the README, kept on this computer until it is written.
+readme-references.md

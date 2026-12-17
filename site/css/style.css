@@ -1,0 +1,590 @@
+/*
+ * Color has one meaning on this page: the cluster of a point. Blue is the left cluster,
+ * orange the right one, gray means it can no longer be told. Going to noise it is the
+ * cluster a point came from, and going to data the one where it ends. Everything else
+ * (text, lines, controls) is ink on white.
+ *
+ * Layout: a 66-character text column, with figures that use the full page width.
+ */
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("../vendor/source-sans-3/source-sans-3-latin-wght-normal.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --wash: #f2f4f6;
+  --line: #dcdfe3;
+  --soft: #5a6068;
+  --ink: #17191c;
+  --left: #257de0;
+  --right: #f47230;
+  --unsure: #97999d;
+  --font: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 1.125rem/1.55 var(--font);
+}
+
+.page {
+  max-width: 1160px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 40px);
+  padding-bottom: clamp(40px, 6vw, 72px);
+}
+
+p, ul { margin: 0 0 1rem; }
+.view > p, .view > section > p { max-width: 66ch; }
+h1, h2, h3 { margin: 0; line-height: 1.15; font-weight: 650; text-wrap: balance; }
+h1 { font-size: clamp(2.1rem, 4.4vw, 3.1rem); letter-spacing: -0.022em; }
+h2 { font-size: clamp(1.6rem, 3.2vw, 2.1rem); letter-spacing: -0.014em; margin-bottom: 0.9rem; }
+h3 { font-size: 1.125rem; }
+
+.view { padding-top: clamp(24px, 3.4vw, 42px); }
+.view h1 { margin-bottom: 0.9rem; }
+.view h1:focus { outline: none; }
+.lede { max-width: 84ch; font-size: 1.25rem; line-height: 1.5; }
+.view > .lede { max-width: 84ch; }
+.view > .lede + p { max-width: 94ch; margin: 0; }
+.stage .lede { margin-bottom: 0.7rem; }
+.stage p { margin-bottom: 0; }
+.view a { color: inherit; text-underline-offset: 3px; }
+
+.back { display: inline-block; margin-bottom: 0.9rem; padding: 0.2rem 0.85rem; border-radius: 999px; background: var(--wash); font-size: 1rem; font-weight: 600; text-decoration: none; }
+.back:hover { box-shadow: inset 0 0 0 1.5px var(--soft); }
+.back-end { margin: 3rem 0 0; }
+
+/* The subjects of a stage, as links to its sections. */
+.topics { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.topics a { padding: 0.08rem 0.6rem; border: 1px solid #b9bec5; border-radius: 6px; background: var(--paper); font-size: 0.94rem; text-decoration: none; }
+.topics a:hover { border-color: var(--ink); }
+
+.view > section { padding-top: clamp(44px, 6vw, 80px); }
+.stage + section { padding-top: clamp(26px, 3vw, 40px); }
+#mix > section { padding-top: 0; }
+
+.katex { font-size: 1.1em; }
+
+.equation { margin: 0.2rem 0 1.1rem; overflow-x: auto; overflow-y: hidden; }
+.equation .katex-display { margin: 0; text-align: left; }
+.equation .katex-display > .katex { text-align: left; }
+
+/* ---------------------------------------------------------------- controls */
+
+button, input, output { font: inherit; }
+
+button {
+  padding: 0.42rem 0.9rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: var(--wash); }
+button:disabled { border-color: var(--line); color: var(--soft); background: var(--paper); cursor: default; }
+button.play { min-width: 5.2rem; background: var(--ink); color: var(--paper); }
+button.play:hover { background: #34383e; }
+
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--soft); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--soft); }
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+
+/* Radio buttons drawn as buttons. */
+.options label { position: relative; display: block; cursor: pointer; }
+.options label > span { display: block; border-radius: 6px; background: var(--wash); }
+.options label:hover > span { box-shadow: inset 0 0 0 1.5px var(--soft); }
+.options input { position: absolute; opacity: 0; pointer-events: none; }
+.options input:checked + span { background: var(--ink); color: var(--paper); }
+.options input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.time {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 1.4rem 0 0.8rem;
+}
+.time span { color: var(--soft); }
+.time output {
+  min-width: 4.2em;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------- plots */
+
+.plot { position: relative; min-width: 0; }
+.plot canvas { display: block; width: 100%; height: 330px; }
+.plot canvas.tall { height: 570px; }
+
+.tip {
+  position: absolute;
+  z-index: 1;
+  padding: 8px 11px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.94rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tip[hidden] { display: none; }
+.tip strong { display: block; }
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 52px;
+  color: var(--soft);
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.legend .scale {
+  flex: 0 1 120px;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--left), var(--unsure), var(--right));
+}
+
+/* ---------------------------------------------------------------- 1. noise figure, 3. predictions figure */
+
+.split-figure {
+  display: grid;
+  grid-template: "picture intro" auto "picture tools" 1fr / minmax(0, 1fr) 372px;
+  gap: 18px 48px;
+}
+.intro { grid-area: intro; }
+.intro span[id] { font-weight: 650; }
+.picture { grid-area: picture; }
+.tools { grid-area: tools; display: grid; gap: 30px; align-content: start; }
+.tools h3 { margin-bottom: 0.6rem; }
+.picture .time { margin-top: 0; }
+
+.steps { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.steps th { font-weight: 400; text-align: left; color: var(--soft); }
+.steps th, .steps td { padding: 0.36rem 0; border-top: 1px solid var(--line); white-space: nowrap; }
+.steps td { padding-left: 0.7rem; }
+.steps td:nth-child(3) { text-align: right; }
+.steps .result { font-weight: 650; text-align: right; }
+.steps .total th { color: var(--ink); font-weight: 650; }
+.steps .total th, .steps .total td { border-top: 1.5px solid var(--ink); }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 0.9rem; }
+
+.title-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+.tools .title-row h3 { margin: 0; }
+.title-row button { padding: 0.12rem 0.7rem; }
+label.slider { display: flex; justify-content: space-between; gap: 12px; }
+label.slider output { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 56px;
+  margin-top: 2.6rem;
+}
+.notes h3 { margin-bottom: 0.5rem; }
+.notes + p { margin-top: 1.8rem; }
+
+/* ---------------------------------------------------------------- 2. paths figure */
+
+/* The three columns share their rows, so the pictures stay level at every width.
+   That is what makes "same height" mean "same time". */
+.paths-figure {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 36px;
+  margin: 1.2rem 0 1.4rem;
+}
+.paths-figure article {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+}
+.paths-figure abbr { margin-left: 0.35em; color: var(--soft); font-weight: 400; text-decoration: none; }
+.paths-figure .formula { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0.3rem 0 0.4rem; align-items: center; }
+.paths-figure dl { margin: 0.5rem 0 0.9rem; font-variant-numeric: tabular-nums; }
+.paths-figure dl div { display: flex; justify-content: space-between; gap: 12px; padding: 0.28rem 0; border-top: 1px solid var(--line); }
+.paths-figure dt { color: var(--soft); }
+.paths-figure dd { margin: 0; font-weight: 650; }
+
+/* The switch between the original and the rescaled pictures, next to what it shows. */
+.scale-switch { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 28px; margin-bottom: 1.5rem; }
+.scale-switch .either { flex: 1 1 20rem; }
+.scale-switch p { align-self: end; margin: 0 0 0.42rem; }
+
+/* Two texts of which one is shown. They share one place, so that nothing below moves. */
+.either { display: grid; }
+.either > * { grid-area: 1 / 1; }
+.either > [hidden] { display: block; visibility: hidden; }
+
+/* ---------------------------------------------------------------- 3. predictions figure */
+
+/* The slider lies under the x axis and spans it from -5 to 5, so that its thumb stays
+   below the chosen spot. 52px and 10px are the margins of the panel, 11px is half a thumb. */
+.position { position: relative; }
+.position input {
+  --axis: calc(100% - 62px);
+  display: block;
+  width: calc(var(--axis) * 10 / 12 + 22px);
+  margin-left: calc(52px + var(--axis) / 12 - 11px);
+}
+.position output {
+  position: absolute;
+  left: 0;
+  font-size: 0.82rem;
+  line-height: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.line-legend { flex-wrap: wrap; gap: 0 28px; }
+.line-legend span::before {
+  content: "";
+  display: inline-block;
+  width: 20px;
+  height: 3px;
+  margin-right: 8px;
+  vertical-align: middle;
+  background: var(--left);
+}
+.line-legend span:nth-child(2)::before { background: var(--right); }
+.line-legend b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.spot-caption { margin: 0.8rem 0 0; max-width: 66ch; min-height: 4.7em; }
+
+.predictions { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.predictions th { font-weight: 400; text-align: left; color: var(--soft); font-size: 1rem; line-height: 1.4; }
+.predictions th strong { font-size: 1.125rem; font-weight: 650; color: var(--ink); }
+.predictions tbody th, .predictions tbody td { padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.predictions thead th, .predictions tbody td { text-align: right; padding-inline: 0.7rem; white-space: nowrap; }
+.predictions thead th { padding-block: 0.3rem; }
+.predictions td { font-weight: 650; font-size: 1.25rem; }
+.predictions tr > :last-child { background: var(--wash); }
+.predictions ~ .equation { margin-block: 1rem 0.5rem; }
+.constants { display: flex; gap: 28px; }
+.constants b { font-weight: 650; font-variant-numeric: tabular-nums; }
+
+/* The path of this figure can be chosen. Text, formulas and numbers that belong to one path
+   name it in data-spot-path, and app.js hides those of the other paths. Texts of unequal
+   length are in an .either, so that the table and everything below stay where they are. */
+.intro .options { margin-bottom: 1rem; }
+
+/* ---------------------------------------------------------------- 4. sampler figure */
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px; }
+
+.sampler-figure {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 36px;
+  margin: 1.2rem 0 0.4rem;
+}
+.sampler-figure article {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+.sampler-figure :is(p, .options) { margin: 0.5rem 0 0.6rem; }
+.sampler-figure .options { align-content: start; }
+.sampler-figure canvas { height: 420px; }
+
+/* What moved the circled point. The arrows lie on the x axis of the picture above, whose
+   margins are 52px and 10px. */
+.moves { width: calc(100% - 10px); border-collapse: collapse; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.moves caption { text-align: left; font-weight: 650; padding: 0.3rem 0; }
+.moves th { width: 52px; padding: 0; font-size: 0.82rem; font-weight: 400; text-align: left; color: var(--soft); }
+.moves td { position: relative; overflow: hidden; height: 26px; padding: 0; text-align: right; border-top: 1px solid var(--line); }
+.moves td span { position: relative; padding-left: 5px; background: var(--paper); }
+.moves i {
+  position: absolute;
+  top: 6px;
+  height: 13px;
+  background: var(--ink);
+  clip-path: polygon(0 40%, calc(100% - 9px) 40%, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, calc(100% - 9px) 60%, 0 60%);
+}
+.moves i.to-left { transform: scaleX(-1); }
+.moves i.start, .moves i.now { clip-path: none; width: 9px; height: 9px; margin-left: -4.5px; top: 8px; border-radius: 50%; }
+.moves i.now { width: 14px; height: 14px; margin-left: -7px; top: 5px; border: 2px solid var(--ink); background: var(--paper); }
+.moves .none td { color: var(--soft); }
+.line-legend .ring::before {
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: none;
+}
+.view > section > .reading { margin: 0.7rem 0 0; max-width: 84ch; }
+
+.sampler-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 40px; margin-top: 1.3rem; }
+.sampler-controls .buttons { margin: 0; }
+.sampler-caption { margin: 0.9rem 0 0; min-height: 3.1em; }
+
+.options { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.options legend { margin-bottom: 0.4rem; padding: 0; font-weight: 650; }
+.options span {
+  min-width: 3.2rem;
+  padding: 0.42rem 0.9rem;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------- forward figure */
+
+.forward-figure > .tools { grid-area: 1 / 1 / span 4 / auto; }
+.forward-figure .tools .equation { margin: 0 0 0.8rem; }
+.sampler-figure.forward-figure .tools p { margin: 0.8rem 0 0; }
+.forward-figure article > p:last-child { margin-bottom: 0; }
+.coefficients { border-collapse: collapse; }
+.coefficients :is(th, td) { padding: 0.4rem 1.1rem 0.4rem 0; border-top: 1px solid var(--line); text-align: left; font-weight: 400; white-space: nowrap; }
+.coefficients thead :is(th, td) { border-top: 0; }
+.coefficients tbody th { color: var(--soft); }
+.coefficients strong { color: var(--ink); font-weight: 650; }
+
+/* ---------------------------------------------------------------- 5. maps */
+
+/* A column is a method, a row is a choice. The lines lie behind the cards and connect the
+   choices that belong together. Both maps have the same layout, so the last one is
+   recognized as the first. */
+.map {
+  --gap: 22px;
+  position: relative;
+  display: grid;
+  grid-template-columns: 236px repeat(3, minmax(0, 1fr));
+  gap: 24px var(--gap);
+  margin: 1.1rem 0 0;
+  padding-right: 14px;
+}
+.map p { margin: 0; }
+.heads, .row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; }
+.row { position: relative; margin-right: -14px; padding: 14px 14px 14px 0; border-radius: 12px; background: var(--wash); }
+.heads { margin-bottom: -10px; }
+.map [data-of="ncsn"] { grid-column: -4; }
+.map [data-of="ddpm"] { grid-column: -3; }
+.map [data-of="flow"] { grid-column: -2; }
+
+.lines { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.lines path { fill: none; stroke: #b9bec5; stroke-width: 4; }
+.lines .chosen { stroke: var(--ink); stroke-width: 6; }
+.lines .ddim { stroke: var(--ink); stroke-width: 3; stroke-dasharray: 7 6; }
+.lines text { fill: var(--ink); font-size: 1rem; font-weight: 650; }
+
+.head {
+  position: relative;
+  z-index: 2;
+  padding: 0.3rem 0.5rem;
+  border: 2px solid #b9bec5;
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 1.125rem;
+  font-weight: 650;
+  text-align: center;
+}
+.head small { font-size: 0.85rem; font-weight: 400; color: var(--soft); }
+button.head { border-color: var(--ink); }
+button.head[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+button.head[aria-pressed="true"] small { color: #d5d8dc; }
+
+.about { position: relative; z-index: 2; padding-left: 18px; font-size: 1rem; line-height: 1.4; }
+.about p + p { margin-top: 0.4rem; }
+.about .name { font-size: 1.375rem; font-weight: 650; line-height: 1.2; }
+.about .question { color: var(--soft); }
+
+.card {
+  position: relative;
+  z-index: 2;
+  display: block;
+  height: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.card .plot { display: block; margin-bottom: 8px; }
+.card canvas { height: 112px; pointer-events: none; }
+
+/* A kind of sampler holds the samplers of one or two methods. Two of them lie across two
+   columns, and the gap between them keeps each one centered in the column of its method. */
+.kind {
+  --pad: 10px;
+  position: relative;
+  z-index: 2;
+  grid-column: -2;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px calc(var(--gap) + 2 * var(--pad));
+  padding: var(--pad);
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.kind.two { grid-column: -4 / span 2; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kind > p { grid-column: 1 / -1; }
+.map .kind [data-of] { grid-column: auto; }
+.start .kind .card { padding: 0; }
+
+/* A sign reaches over the next card, so cards further left lie higher. */
+.about + :is(.card, .kind) { z-index: 4; }
+.about + .card + .card { z-index: 3; }
+
+/* The first map. The link of a row covers the whole row. */
+.start :is(.card, .kind) { pointer-events: none; }
+.start a.name { display: inline-block; color: var(--ink); text-underline-offset: 4px; text-decoration-thickness: 2px; }
+.start .name::after { content: " →"; }
+.start .question { margin-top: 0.3rem; }
+.start .name::before { content: ""; position: absolute; z-index: 3; inset: 0; }
+.start .topics { position: relative; z-index: 4; }
+.start .about { position: static; z-index: 3; } /* so the link is as large as the row */
+.start .row:hover { box-shadow: 0 0 0 2px var(--ink); }
+.start .row:has(.name:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.start .name:focus-visible { outline: none; }
+.view > .after-map { margin: 1.3rem 0 0.8rem; max-width: none; }
+.after-map a { display: inline-block; margin-right: 0.6rem; padding: 0.42rem 1rem; border-radius: 6px; background: var(--ink); color: var(--paper); font-weight: 600; text-decoration: none; }
+.after-map a:hover { background: #34383e; }
+.view > .small { max-width: none; margin: 0; color: var(--soft); font-size: 1rem; }
+
+/* The last map. Its cards are radio buttons. */
+.mix label { position: relative; display: block; cursor: pointer; }
+.mix input { position: absolute; opacity: 0; pointer-events: none; }
+.mix .card { box-shadow: 0 0 0 1px var(--line); color: var(--soft); }
+.mix .kind { --pad: 8px; box-shadow: 0 0 0 1px var(--line); }
+.mix .card > strong { display: block; margin-bottom: 8px; color: var(--ink); font-size: 1.0625rem; }
+.mix .card canvas { height: 130px; opacity: 0.55; }
+.mix label:hover .card { box-shadow: 0 0 0 2px var(--soft); }
+.mix input:checked + .card { box-shadow: 0 0 0 3.5px var(--ink); color: var(--ink); }
+.mix input:checked + .card canvas { opacity: 1; }
+.mix input:focus-visible + .card { outline: 3px solid var(--ink); outline-offset: 6px; }
+.status { color: var(--soft); }
+.status.none { visibility: hidden; }
+.status.yes, .status.yes b { color: var(--ink); }
+.status b { font-weight: 400; }
+.status.yes b { font-weight: 650; }
+
+/* Between two cards: how one leads to the other. */
+.sign {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: calc(var(--gap) / -2);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  line-height: 28px;
+  text-align: center;
+  transform: translate(50%, -50%);
+}
+
+.terms { display: flex; flex-wrap: wrap; gap: 5px; font-size: 0.875rem; }
+.terms > span { padding: 1px 7px; border: 1px solid var(--ink); border-radius: 5px; background: var(--ink); color: var(--paper); }
+.terms > .off { border: 1px dashed #a4aab1; background: none; color: var(--soft); }
+
+.view > section > .verdict { min-height: 4.7em; margin: 1.1rem 0 1rem; max-width: 84ch; }
+.verdict strong { display: block; }
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 1100px) {
+  /* The model first, the two samplers below it. */
+  .sampler-figure { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .forward-figure > .tools { grid-area: auto / 1 / auto / -1; margin-bottom: 1.4rem; }
+  .sampler-figure article:first-child { grid-column: 1 / -1; margin-bottom: 1.2rem; }
+}
+
+@media (max-width: 960px) {
+  .split-figure { grid-template: "intro" "picture" "tools" / minmax(0, 1fr); }
+  .tools { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+  .notes, .two-columns { grid-template-columns: minmax(0, 1fr); }
+  .notes p, .two-columns p { max-width: 66ch; }
+}
+
+@media (max-width: 860px) {
+  /* The text of a row goes above its three cards. */
+  .map { --gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 22px; padding-right: 0; }
+  .row { margin-inline: -8px; padding: 12px 8px; row-gap: 12px; }
+  .about { grid-column: 1 / -1; padding: 0 4px; background: var(--wash); }
+}
+
+@media (max-width: 760px) {
+  body { font-size: 1.0625rem; }
+  .paths-figure, .sampler-figure { grid-template-columns: minmax(0, 1fr); }
+  .paths-figure article { margin-bottom: 1.4rem; }
+  .sampler-figure article { margin-bottom: 1.2rem; }
+  .plot canvas { height: 250px; }
+  .plot canvas.tall { height: 440px; }
+  .sampler-figure canvas { height: 300px; }
+  .legend { padding-left: 0; font-size: 0.94rem; }
+  .steps td { padding-left: 0.4rem; }
+  .time { gap: 14px; }
+  .time span { display: none; } /* leaves more room for the slider; the pictures name both ends */
+
+  /* Keep the slider in view while scrolling through its pictures. */
+  #paths-time, #sampler-time, #forward-time {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-inline: -16px;
+    padding: 8px 16px;
+    background: var(--paper);
+  }
+  .head { padding: 0.2rem 0; font-size: 0.94rem; line-height: 1.2; }
+  .head small { display: block; }
+  .card { padding: 7px; font-size: 0.875rem; }
+  .kind { --pad: 7px; font-size: 0.875rem; }
+  .mix .kind { --pad: 4px; }
+  .kind > p strong, .start .card > p strong { display: block; }
+  .sign { width: 22px; height: 22px; line-height: 22px; font-size: 0.875rem; }
+  .card canvas, .mix .card canvas { height: 94px; }
+  .mix .card > strong { font-size: 0.94rem; }
+  .terms { flex-direction: column; font-size: 0.8rem; text-align: center; }
+  .terms > span { padding-inline: 2px; }
+}

@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connecting DDPM, NCSN, and Flow Matching</title>
+  <meta name="description" content="An interactive study of noise, score, and velocity on a one-dimensional example.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='11' cy='16' r='9' fill='%23257de0'/%3E%3Ccircle cx='21' cy='16' r='9' fill='%23f47230' fill-opacity='.85'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<main class="page">
+
+<div class="view" id="map">
+  <h1 tabindex="-1">Connecting DDPM, NCSN, and Flow Matching</h1>
+  <p class="lede">All three methods turn random noise into data, but each trains a model to predict something else: DDPM the noise in a sample, NCSN the score, which tells in which direction samples get denser, and flow matching the velocity at which a sample should move. <strong>This page shows that on the same path from data to noise, these three predictions carry the same information in different forms.</strong></p>
+  <p>The methods also differ in their usual path and sampler. Follow a line down to see all three choices. Click a row to open its stage, and go back to return here.</p>
+
+  <nav class="map start" aria-label="The three stages">
+    <svg class="lines" aria-hidden="true"></svg>
+    <div class="heads">
+      <p class="head" data-of="ncsn">NCSN <small>2019</small></p>
+      <p class="head" data-of="ddpm">DDPM <small>2020</small></p>
+      <p class="head" data-of="flow">Flow matching <small>2023</small></p>
+    </div>
+    <div class="row" data-row="path">
+      <div class="about">
+        <a class="name" href="#path">Stage 1: Path</a>
+        <p class="question">How does data become noise?</p>
+        <p>The path decides where the points are at every time. <span aria-hidden="true">⇄</span> The three differ only in scale and timing.</p>
+        <p><span class="topics"><a href="#noise-over-time">Noise over time</a> <a href="#three-paths">Three paths</a> <a href="#forward-sde">Forward SDE</a></span></p>
+      </div>
+      <div class="card" data-of="ncsn">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Variance exploding</strong> Noise grows around the data</p>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </div>
+      <div class="card" data-of="ddpm">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Variance preserving</strong> Data shrinks while noise grows</p>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </div>
+      <div class="card" data-of="flow">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Linear</strong> Data and noise trade places evenly</p>
+      </div>
+    </div>
+    <div class="row" data-row="prediction">
+      <div class="about">
+        <a class="name" href="#prediction">Stage 2: Prediction</a>
+        <p class="question">What does the model answer?</p>
+        <p><span aria-hidden="true">⇄</span> On the same path, all three answers carry the same information.</p>
+        <p><span class="topics"><a href="#one-spot">Three predictions at one spot</a></span></p>
+      </div>
+      <div class="card" data-of="ncsn">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Score</strong> Where are points denser?</p>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </div>
+      <div class="card" data-of="ddpm">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Noise</strong> How much noise is in a point?</p>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </div>
+      <div class="card" data-of="flow">
+        <div class="plot"><canvas aria-hidden="true"></canvas></div>
+        <p><strong>Velocity</strong> How does a point move?</p>
+      </div>
+    </div>
+    <div class="row" data-row="sampler">
+      <div class="about">
+        <a class="name" href="#sampler">Stage 3: Sampler</a>
+        <p class="question">How does noise become data?</p>
+        <p><span aria-hidden="true">→</span> With the ODE, single points take other routes, but together they form the same distribution.</p>
+        <p><span class="topics"><a href="#sde-ode">Reverse SDE and ODE</a></span></p>
+      </div>
+      <div class="kind two">
+        <p><strong>SDE</strong> New randomness in every step</p>
+        <div class="card" data-of="ncsn">
+          <div class="plot"><canvas aria-hidden="true"></canvas></div>
+          <p>Annealed Langevin</p>
+        </div>
+        <div class="card" data-of="ddpm">
+          <div class="plot"><canvas aria-hidden="true"></canvas></div>
+          <p>Ancestral steps</p>
+        </div>
+        <span class="sign" aria-hidden="true">→</span>
+      </div>
+      <div class="kind">
+        <p><strong>ODE</strong> No randomness</p>
+        <div class="card" data-of="flow">
+          <div class="plot"><canvas aria-hidden="true"></canvas></div>
+          <p>ODE solver</p>
+        </div>
+      </div>
+    </div>
+  </nav>
+  <p class="after-map"><a href="#mix">Mix them yourself</a> Pick any path, prediction and sampler, and see what changes.</p>
+  <p class="small">The dashed line is DDIM: it takes the trained model of DDPM and samples with the ODE, without training again. The pictures show a small example with exact formulas and no neural network: numbers in two clusters, blue and orange, with data at the top and noise at the bottom.</p>
+  <noscript><p><strong>This page draws its figures with JavaScript. Please turn it on to use them.</strong></p></noscript>
+</div>
+
+<div class="view" id="path" hidden>
+  <header class="stage">
+    <a class="back" href="#map">← Map</a>
+    <h1 tabindex="-1">Stage 1: Path</h1>
+    <p class="lede">How does data become noise? The path decides where the points are at every time.</p>
+    <p><span class="topics"><a href="#noise-over-time">Noise over time</a> <a href="#three-paths">Three paths</a> <a href="#forward-sde">Forward SDE</a></span></p>
+  </header>
+
+  <!-- ============================================================ 1. one path -->
+  <section id="noise-over-time" aria-labelledby="h-noise">
+    <h2 id="h-noise">Noise erases where a point came from</h2>
+    <div class="split-figure">
+      <div class="intro">
+        <p>Of our data points, <span id="intro-left"></span> lie near <span id="intro-left-center"></span> and <span id="intro-right"></span> near <span id="intro-right-center"></span>. To bring a data point <span class="tex">x_0</span> to time <span class="tex">t</span>, scale it by <span class="tex">\alpha_t</span> and add Gaussian noise of size <span class="tex">\sigma_t</span>:</p>
+        <div class="equation tex-block">x_t = \alpha_t\, x_0 + \sigma_t\, \epsilon, \qquad \epsilon \sim \mathcal{N}(0, 1)</div>
+        <p>As <span class="tex">t</span> goes from 0 to 1, the signal <span class="tex">\alpha_t</span> falls and the noise <span class="tex">\sigma_t</span> grows. Drag the slider or press Play, and the clusters dissolve.</p>
+      </div>
+
+      <div class="picture">
+        <div class="time" id="noise-time"></div>
+        <div class="plot">
+          <canvas id="noise-panel" class="tall" role="img" aria-label="The distribution at the chosen time, 240 sample points, and below them the distributions at all times. Two separate clusters at the top merge into one bell curve at the bottom."></canvas>
+        </div>
+        <div class="legend">
+          <span>from the left cluster</span>
+          <span class="scale"></span>
+          <span>from the right cluster</span>
+        </div>
+      </div>
+
+      <div class="tools">
+        <section aria-labelledby="h-point">
+          <h3 id="h-point">The circled point, step by step</h3>
+          <table class="steps">
+            <tbody>
+              <tr>
+                <th scope="row">Signal left</th>
+                <td class="tex">\alpha_t\, x_0</td>
+                <td id="step-signal"></td>
+                <td class="result" id="step-signal-result"></td>
+              </tr>
+              <tr>
+                <th scope="row">Noise added</th>
+                <td class="tex">\sigma_t\, \epsilon</td>
+                <td id="step-noise"></td>
+                <td class="result" id="step-noise-result"></td>
+              </tr>
+              <tr class="total">
+                <th scope="row">Position now</th>
+                <td class="tex">x_t</td>
+                <td></td>
+                <td class="result" id="step-position"></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="buttons">
+            <button type="button" id="pick-point">Circle another point</button>
+            <button type="button" id="redraw-noise">New noise for all</button>
+          </div>
+        </section>
+
+        <section aria-labelledby="h-data">
+          <div class="title-row">
+            <h3 id="h-data">Change the data</h3>
+            <button type="button" id="data-reset">Reset</button>
+          </div>
+          <label class="slider" for="data-distance">
+            <span>Distance between clusters</span><output id="data-distance-value"></output>
+          </label>
+          <input type="range" id="data-distance" min="2" max="6" step="0.1" value="4">
+          <label class="slider" for="data-share">
+            <span>Points in the left cluster</span><output id="data-share-value"></output>
+          </label>
+          <input type="range" id="data-share" min="10" max="90" step="5" value="50">
+        </section>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div>
+        <h3>The curve is the distribution</h3>
+        <p>At time <span class="tex">t</span>, the curve <span class="tex">p_t(x)</span> says how likely each position is. The dots are 240 points that follow it. Clusters and noise are both Gaussian, so the curve has an exact formula, with cluster centers <span class="tex">\mu_k</span>, shares <span class="tex">w_k</span> and width <span class="tex">s</span>:</p>
+        <div class="equation tex-block">p_t(x) = \sum_k w_k\, \mathcal{N}\!\left(x;\ \alpha_t \mu_k,\ \alpha_t^2 s^2 + \sigma_t^2\right)</div>
+      </div>
+      <div>
+        <h3>The picture below it is the path</h3>
+        <p>It stacks the curves of all times, from data at the top to noise at the bottom. This whole picture is a <em>probability path</em>. It describes the distribution and says nothing about the route of a single point.</p>
+        <p>To see the difference, move to the middle of the path and press <em>New noise for all</em>. Every dot jumps, while the curve and the picture stay as they are.</p>
+      </div>
+      <div>
+        <h3>The color shows what noise erases</h3>
+        <p>A point at a blue position most likely started in the left cluster, and one at an orange position in the right. Gray means that both are equally likely.</p>
+        <p>If you had to name a point’s cluster from its position alone, your best guess would be right <strong id="guess-value"></strong> of the time at <span id="guess-time"></span>.</p>
+      </div>
+      <div>
+        <h3>The end of the path forgets the data</h3>
+        <p>Change the data and compare the two ends. At <span class="tex">t = 0</span> the curve follows your data. At <span class="tex">t = 1</span> you always see the same bell.</p>
+        <p>This is why generation can start from noise: drawing a point from that bell takes no knowledge of the data.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2. three paths -->
+  <section id="three-paths" aria-labelledby="h-paths">
+    <h2 id="h-paths">The three paths differ only in scale and timing</h2>
+    <p>The path above is called variance preserving. <span class="tex">\alpha_t</span> and <span class="tex">\sigma_t</span> can also change in other ways, and each way gives a different path from the same data. Here are three paths at the same time <span class="tex">t</span>, so the line sits at the same height in every picture.</p>
+    <p>How different are they really? Press Rescaled and compare.</p>
+
+    <div class="time" id="paths-time"></div>
+    <div class="scale-switch">
+      <fieldset class="options">
+        <legend>Scale of the pictures</legend>
+        <label><input type="radio" name="paths-scale" value="original" checked><span>Original</span></label>
+        <label><input type="radio" name="paths-scale" value="rescaled"><span>Rescaled</span></label>
+      </fieldset>
+      <div class="either" aria-live="polite">
+        <p data-scale="original">Every position is drawn as it is, and all three are at the same time <span class="tex">t</span>. The pictures look different.</p>
+        <p data-scale="rescaled" hidden>Every position is divided by <span class="tex">\alpha_t + \sigma_t</span>, and all three are at the same share of noise <span class="tex">\tau</span>. Now the pictures are the same.</p>
+      </div>
+    </div>
+    <div class="paths-figure">
+      <article data-path="vp">
+        <h3>Variance preserving <abbr title="variance preserving">VP</abbr></h3>
+        <p class="formula"><span class="tex">\alpha_t = e^{-\frac12\int_0^t \beta}</span><span class="tex">\sigma_t = \sqrt{1-\alpha_t^2}</span></p>
+        <div class="plot"><canvas role="img" aria-label="Variance preserving path: the clusters move to the center while they widen, and merge early."></canvas></div>
+        <dl></dl>
+        <div class="either">
+          <p data-scale="original">The signal fades while noise fills in. The path ends almost exactly at the standard Gaussian <span class="tex">\mathcal{N}(0,1)</span>.</p>
+          <p data-scale="rescaled" hidden>VP reaches this state at <span class="tex">t</span> = <b data-number="t"></b>, with positions <b data-number="factor"></b> times as large.</p>
+        </div>
+      </article>
+      <article data-path="ve">
+        <h3>Variance exploding <abbr title="variance exploding">VE</abbr></h3>
+        <p class="formula"><span class="tex">\alpha_t = 1</span><span class="tex">\sigma_t \text{ grows to } 50</span></p>
+        <div class="plot"><canvas role="img" aria-label="Variance exploding path: the clusters stay in place and widen until they fill the whole view."></canvas></div>
+        <dl></dl>
+        <div class="either">
+          <p data-scale="original">The signal keeps its full size and the noise grows until it drowns it. The path ends close to <span class="tex">\mathcal{N}(0,50^2)</span>, mostly outside this view.</p>
+          <p data-scale="rescaled" hidden>VE reaches this state at <span class="tex">t</span> = <b data-number="t"></b>, with positions <b data-number="factor"></b> times as large.</p>
+        </div>
+      </article>
+      <article data-path="linear">
+        <h3>Linear</h3>
+        <p class="formula"><span class="tex">\alpha_t = 1-t</span><span class="tex">\sigma_t = t</span></p>
+        <div class="plot"><canvas role="img" aria-label="Linear path: the clusters move to the center at constant speed and merge late."></canvas></div>
+        <dl></dl>
+        <div class="either">
+          <p data-scale="original">Signal and noise trade places at a constant rate. The path ends exactly at <span class="tex">\mathcal{N}(0,1)</span>.</p>
+          <p data-scale="rescaled" hidden>The linear path reaches this state at <span class="tex">t</span> = <b data-number="t"></b>, with positions as large as here.</p>
+        </div>
+      </article>
+    </div>
+    <p>Equal times do not mean equal noise: VP merges the clusters well before the other two. But all three end alike. The noise outweighs the signal so heavily that a point’s position says almost nothing about the cluster it came from.</p>
+
+    <div class="notes">
+      <div>
+        <h3>What it means that they are the same</h3>
+        <p>Dividing all positions by the same number changes the size of a picture, but the clusters overlap as much as before. So all three paths do the same thing to the data, only at other times and in other sizes.</p>
+        <p>For a network this means that there is the same thing to learn on each path. Trained on one, it can even be used on another without new training: rescale the point, take the time with the same share of noise, and it predicts the same noise. That is also why one path is enough when we follow the predictions from noise back to data.</p>
+      </div>
+      <div>
+        <h3>Why rescaling is enough</h3>
+        <p>All three are <em>affine paths</em>: every position is a weighted sum of data and noise. Divide it by the sum of the two weights, and the new weights add up to 1, as they always do on the linear path:</p>
+        <div class="equation tex-block">\begin{aligned} y &amp;= \frac{x_t}{\alpha_t + \sigma_t} = (1-\tau)\,x_0 + \tau\,\epsilon \\[0.7em] \tau &amp;= \frac{\sigma_t}{\alpha_t + \sigma_t} \end{aligned}</div>
+        <p>So every affine path is the linear path at time <span class="tex">\tau</span>, multiplied by <span class="tex">\alpha_t + \sigma_t</span>.</p>
+      </div>
+      <div>
+        <h3>What still differs in practice</h3>
+        <p>On each path a network sees numbers of another size, and equal time steps add unequal shares of noise. So one path can still be easier to learn, or need fewer steps, than another.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2b. forward SDE -->
+  <section id="forward-sde" aria-labelledby="h-forward">
+    <h2 id="h-forward">Step by step, NCSN and DDPM follow the same equation</h2>
+    <div class="two-columns">
+      <p>So far every point jumped from the data to time <span class="tex">t</span> at once. NCSN and DDPM were defined in small steps instead: each step changes a point a little and adds new random noise.</p>
+      <p>The two rules look different. But when the steps get smaller and smaller, both turn into one equation with two different choices for <span class="tex">f</span> and <span class="tex">g</span>. It is a <em>stochastic differential equation</em>, or SDE.</p>
+    </div>
+    <div class="time" id="forward-time"></div>
+    <div class="sampler-figure forward-figure">
+      <div class="tools">
+        <section aria-labelledby="h-one-equation">
+          <h3 id="h-one-equation">One equation, two choices</h3>
+          <div class="equation tex-block">dx = \underbrace{f(x,t)\,dt}_{\text{drift}} + \underbrace{g(t)\,dw}_{\text{new noise}}</div>
+          <table class="coefficients">
+            <thead><tr><td></td><th scope="col" class="tex">f(x,t)</th><th scope="col" class="tex">g(t)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><strong>NCSN</strong> VE path</th><td class="tex">0</td><td class="tex">\sqrt{\tfrac{d\sigma_t^2}{dt}}</td></tr>
+              <tr><th scope="row"><strong>DDPM</strong> VP path</th><td class="tex">-\tfrac12\beta_t\,x</td><td class="tex">\sqrt{\beta_t}</td></tr>
+            </tbody>
+          </table>
+          <p>The drift moves a point without any randomness. The new noise, with <span class="tex">dw</span> for a tiny random move, scatters it.</p>
+        </section>
+        <div>
+          <fieldset class="options">
+            <legend>Steps from data to noise</legend>
+            <label><input type="radio" name="forward-steps" value="5"><span>5</span></label>
+            <label><input type="radio" name="forward-steps" value="20"><span>20</span></label>
+            <label><input type="radio" name="forward-steps" value="100" checked><span>100</span></label>
+          </fieldset>
+          <div class="buttons"><button type="button" id="new-forward-noise">New noise</button></div>
+        </div>
+      </div>
+      <article data-forward="ve">
+        <h3>NCSN only adds noise</h3>
+        <p class="tex">x \leftarrow x + \sqrt{\sigma_{t+h}^2 - \sigma_t^2}\;z</p>
+        <div class="plot"><canvas role="img" aria-label="Points that receive noise step by step on the variance exploding path. Their routes start in the two clusters at the top and spread out further and further. Bars show where all points are, and a curve shows the exact distribution."></canvas></div>
+        <p>The drift is 0. The clusters stay where they are until the noise covers them.</p>
+      </article>
+      <article data-forward="vp">
+        <h3>DDPM also shrinks the point</h3>
+        <p class="tex">x \leftarrow \sqrt{1-b}\;x + \sqrt{b}\;z, \quad b \approx h\beta_t</p>
+        <div class="plot"><canvas role="img" aria-label="Points that receive noise step by step on the variance preserving path. Their routes start in the two clusters at the top and mix around zero. Bars show where all points are, and a curve shows the exact distribution."></canvas></div>
+        <p>The drift moves every point towards 0, so the two clusters meet there.</p>
+      </article>
+    </div>
+    <div class="legend line-legend">
+      <span>from the left cluster</span>
+      <span>from the right cluster</span>
+    </div>
+    <p class="reading" id="forward-caption" aria-live="polite"></p>
+
+    <div class="notes">
+      <div>
+        <h3>Many small steps or one jump</h3>
+        <p>The bars are 3,000 points that moved step by step. The curve is the path from above, reached in one jump. They fit at every time, because many small amounts of noise add up to a single large one. This is why a model can be trained at any time <span class="tex">t</span> without taking the steps before it.</p>
+      </div>
+      <div>
+        <h3>The way back</h3>
+        <p>An SDE like this can be run backwards, from noise to data. The only thing missing is the score. This is the <a href="#sde-ode">reverse SDE of stage 3</a>, and with it NCSN and DDPM can generate data in the same way. So the word SDE is used for both directions: for adding noise and for the way back.</p>
+      </div>
+      <div>
+        <h3>And flow matching?</h3>
+        <p>It needs no noise on the way. Each point moves from its data to its noise in a straight line, and the model learns the velocity of this motion. That is a description by an ordinary differential equation, or ODE.</p>
+      </div>
+      <div>
+        <h3>What the steps were in the papers</h3>
+        <p>NCSN (2019) and DDPM (2020) used fixed lists of noise levels. Song et al. (2021) let the steps become infinitely small and found this common equation, together with the reverse SDE and the ODE of <a href="#sde-ode">stage 3</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <p class="back-end"><a class="back" href="#map">← Back to the map</a></p>
+</div>
+
+<div class="view" id="prediction" hidden>
+  <header class="stage">
+    <a class="back" href="#map">← Map</a>
+    <h1 tabindex="-1">Stage 2: Prediction</h1>
+    <p class="lede">What does the model answer? On the same path, all three answers carry the same information.</p>
+  </header>
+
+  <!-- ============================================================ 3. three predictions -->
+  <section id="one-spot" aria-labelledby="h-prediction">
+    <h2 id="h-prediction">On one path, noise, score and velocity say the same thing</h2>
+    <div class="split-figure">
+      <div class="intro">
+        <p>Choose one of the <a href="#three-paths">three paths</a> and pick one spot: drag it in the picture or use the sliders. Its position <span class="tex">x</span> and time <span class="tex">t</span> are all that a model is given.</p>
+        <fieldset class="options">
+          <legend>Path</legend>
+          <label><input type="radio" name="spot-path" value="vp" checked><span>VP</span></label>
+          <label><input type="radio" name="spot-path" value="ve"><span>VE</span></label>
+          <label><input type="radio" name="spot-path" value="linear"><span>Linear</span></label>
+        </fieldset>
+        <div class="either">
+          <p data-spot-path="vp">Each thin line is a point that passes through the spot, from its data point <span class="tex">x_0</span> at the top to its noise <span class="tex">\epsilon</span> at the bottom. The spot does not reveal which line is the true one. The best answer is the average of them all: the thick line.</p>
+          <p data-spot-path="ve" hidden>Each thin line is a point that passes through the spot. It starts at its data point <span class="tex">x_0</span> at the top and ends at <span class="tex">x_0 + 50\,\epsilon</span>, mostly far outside the picture. The spot does not reveal which line is the true one. The best answer is the average of them all: the thick line.</p>
+          <p data-spot-path="linear" hidden>Each thin line is a point that passes through the spot, from its data point <span class="tex">x_0</span> at the top to its noise <span class="tex">\epsilon</span> at the bottom. Here every line is straight. The spot does not reveal which line is the true one. The best answer is the average of them all: the thick line.</p>
+        </div>
+      </div>
+
+      <div class="picture">
+        <div class="time" id="spot-time"></div>
+        <div class="plot">
+          <canvas id="spot-panel" class="tall" role="img" aria-label="One chosen spot on the chosen path. Thin lines show points that pass through it, starting at their data point at the top, and a thick line shows their average."></canvas>
+        </div>
+        <div class="position">
+          <output id="spot-x-value" for="spot-x"></output>
+          <input type="range" id="spot-x" min="-5" max="5" step="0.02" value="1" aria-label="Position x">
+        </div>
+        <div class="legend line-legend">
+          <span><b id="spot-left"></b> from the left cluster</span>
+          <span><b id="spot-right"></b> from the right cluster</span>
+        </div>
+        <div class="buttons">
+          <button type="button" data-spot="between">Between the clusters</button>
+          <button type="button" data-spot="data">Near the data</button>
+          <button type="button" data-spot="noise">Near the noise</button>
+        </div>
+        <p class="spot-caption" id="spot-caption" aria-live="polite"></p>
+      </div>
+
+      <div class="tools">
+        <section aria-labelledby="h-three">
+          <h3 id="h-three">Three predictions for this spot</h3>
+          <table class="predictions">
+            <thead>
+              <tr><td></td><th scope="col">predicted</th><th scope="col">as velocity</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><strong>Noise</strong> <span class="tex">\epsilon^*</span><br><span class="either"><span data-spot-path="vp linear">where the thick line ends</span><span data-spot-path="ve" hidden>average noise of the lines</span></span></th>
+                <td id="noise-value"></td><td id="noise-velocity"></td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>Score</strong> <span class="tex">s^*</span><br>relative slope of the curve</th>
+                <td id="score-value"></td><td id="score-velocity"></td>
+              </tr>
+              <tr>
+                <th scope="row"><strong>Velocity</strong> <span class="tex">v^*</span><br>how fast the line moves</th>
+                <td id="velocity-value"></td><td id="velocity-velocity"></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="equation tex-block" data-spot-path="vp">s^* = -\frac{\epsilon^*}{\sigma_t}, \qquad v^* = -\tfrac12 \beta_t\,(x + s^*)</div>
+          <div class="equation tex-block" data-spot-path="ve" hidden>s^* = -\frac{\epsilon^*}{\sigma_t}, \qquad v^* = -\sigma_t\,\sigma'_t\,s^*</div>
+          <div class="equation tex-block" data-spot-path="linear" hidden>s^* = -\frac{\epsilon^*}{\sigma_t}, \qquad v^* = -\frac{x + \sigma_t\,s^*}{\alpha_t}</div>
+          <p class="constants"><span><span class="tex">\sigma_t</span> = <b id="spot-sigma"></b></span> <span data-spot-path="vp"><span class="tex">\beta_t</span> = <b id="spot-beta"></b></span><span data-spot-path="ve" hidden><span class="tex">\sigma'_t</span> = <b id="spot-sigma-rate"></b></span><span data-spot-path="linear" hidden><span class="tex">\alpha_t</span> = <b id="spot-alpha"></b></span></p>
+          <div class="either">
+            <p data-spot-path="vp"><span class="tex">\sigma_t</span> is the size of the noise and <span class="tex">\beta_t</span> the pace at which this path adds it. Both are known at any time <span class="tex">t</span>. So a conversion needs nothing but <span class="tex">x</span> and <span class="tex">t</span>, which the model was given, and all three numbers carry the same information.</p>
+            <p data-spot-path="ve" hidden><span class="tex">\sigma_t</span> is the size of the noise and <span class="tex">\sigma'_t</span> the pace at which it grows. Both are known at any time <span class="tex">t</span>. So a conversion needs nothing but <span class="tex">x</span> and <span class="tex">t</span>, which the model was given, and all three numbers carry the same information.</p>
+            <p data-spot-path="linear" hidden><span class="tex">\sigma_t = t</span> is the size of the noise and <span class="tex">\alpha_t = 1 - t</span> what is left of the signal. Both are known at any time <span class="tex">t</span>. So a conversion needs nothing but <span class="tex">x</span> and <span class="tex">t</span>, which the model was given, and all three numbers carry the same information.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="notes">
+      <div>
+        <h3>Training leads to the average</h3>
+        <p>During training, a model meets nearly the same spot again and again, each time with another line behind it. It has to give one answer for all of them, and with the squared error the best one is the average. So even an ideal model does not recover the original point.</p>
+      </div>
+      <div>
+        <h3>The score is the noise turned around</h3>
+        <p>The score is the slope of the curve divided by its height, which is also the slope of <span class="tex">\log p_t</span>. Its sign tells on which side points are denser. If noise has pushed the points here to the right, on average, then they came from the left, and that is where the curve rises. So score and noise always have opposite signs.</p>
+      </div>
+      <div>
+        <h3>Each path has its own velocity</h3>
+        <p>A point’s position is signal plus noise, and its velocity adds up how fast the two change. On the VP path all positions shrink towards the center while the growing noise spreads the points out: in the formula, <span class="tex">x</span> stands for the shrinking and <span class="tex">s^*</span> for the spreading. On the VE path nothing shrinks, so only the spreading is left. On the linear path signal and noise change at a constant rate, so every line is straight, and the velocity is the end of the thick line minus its start, <span class="tex">\epsilon^* - x_0^*</span>.</p>
+        <p>Flow matching is mostly used with the linear path, but it can learn the velocity of any path. To generate data, the velocity is followed backwards, from the bottom to the top. <a href="#sde-ode">Stage 3</a> does this on the VP path.</p>
+      </div>
+      <div>
+        <h3>Same information, not the same training</h3>
+        <p>A real network makes errors, and the conversions rescale them by a factor that changes with <span class="tex">t</span>. So in practice it does matter which of the three a network is trained to predict, even on the same path.</p>
+      </div>
+    </div>
+    <p>The path decides which distributions the points pass through, and with them every number at a spot. Choosing noise, score or velocity only decides in which form the answer is given.</p>
+  </section>
+
+  <p class="back-end"><a class="back" href="#map">← Back to the map</a></p>
+</div>
+
+<div class="view" id="sampler" hidden>
+  <header class="stage">
+    <a class="back" href="#map">← Map</a>
+    <h1 tabindex="-1">Stage 3: Sampler</h1>
+    <p class="lede">How does noise become data? Single points take other routes, but together they form the same distribution.</p>
+  </header>
+
+  <!-- ============================================================ 4. samplers -->
+  <section id="sde-ode" aria-labelledby="h-sampler">
+    <h2 id="h-sampler">Different routes, but the same distribution at every time</h2>
+    <div class="two-columns">
+      <p>The model of <a href="#prediction">stage 2</a> answers for one spot only. To generate data we also need a <em>sampler</em>: a rule that uses the predictions to move a point from noise back to data. It reads the prediction at the spot where the point is, takes a small step, then reads again at the new spot.</p>
+      <p>Samplers come in two kinds. DDPM and NCSN add fresh randomness at every step, while flow matching usually adds none. Does that change what is generated? To find out, we give both kinds the same path, the same model and the same starting points. Only the sampler differs.</p>
+      <p>Without randomness, a point follows the velocity backwards, towards the data. Such a motion is described by an <em>ordinary differential equation</em>, or ODE.</p>
+      <p>With randomness, two terms are added. The <em>score term</em> moves the point along the score, towards denser regions. The <em>injected noise</em> moves it by a new random amount. This makes it a <em>stochastic differential equation</em>, or SDE. It is the <a href="#forward-sde">forward SDE</a> run backwards.</p>
+    </div>
+
+    <div class="time" id="sampler-time"></div>
+    <div class="sampler-figure">
+      <article>
+        <h3>What the model predicts</h3>
+        <fieldset class="options">
+          <legend class="unseen">The model predicts</legend>
+          <label><input type="radio" name="sampler-prediction" value="noise" checked><span>Noise</span></label>
+          <label><input type="radio" name="sampler-prediction" value="score"><span>Score</span></label>
+          <label><input type="radio" name="sampler-prediction" value="velocity"><span>Velocity</span></label>
+        </fieldset>
+        <div class="plot"><canvas id="prediction-panel" role="img" aria-label="The predictions of the model at many spots, drawn as arrows. Noise leads away from the clusters, the score leads towards them, and the velocity shows how points move while noise is added."></canvas></div>
+        <p id="prediction-text"></p>
+      </article>
+      <article data-sampler="ode">
+        <h3>Without randomness: probability flow ODE</h3>
+        <p class="tex">x \leftarrow x - \underbrace{\vphantom{\tfrac12}h\,v^*}_{\mathclap{\text{velocity}}}</p>
+        <div class="plot"><canvas role="img" aria-label="Sampling without randomness. Smooth routes that never cross lead from noise at the bottom to the two clusters at the top. Bars show where all points are, and a curve shows the exact distribution."></canvas></div>
+        <table class="moves"></table>
+      </article>
+      <article data-sampler="sde">
+        <h3>With randomness: reverse SDE</h3>
+        <p class="tex">x \leftarrow x - \underbrace{\vphantom{\tfrac12}h\,v^*}_{\mathclap{\text{velocity}}} + \underbrace{\tfrac12 h\beta_t\,s^*}_{\text{score term}} + \underbrace{\vphantom{\tfrac12}\sqrt{h\beta_t}\;z}_{\text{injected noise}}</p>
+        <div class="plot"><canvas role="img" aria-label="Sampling with injected noise. Jagged routes from the same starting points cross each other on their way to the same two clusters. Bars show where all points are, and a curve shows the exact distribution."></canvas></div>
+        <table class="moves"></table>
+      </article>
+    </div>
+    <div class="legend line-legend">
+      <span>ends in the left cluster</span>
+      <span>ends in the right cluster</span>
+      <span class="ring">circled point, same start in both</span>
+    </div>
+    <p class="reading">Both samplers move the same 3,000 points from noise at the bottom up to the data. The bars show where all of them are now, and the curve is the exact distribution. For 20 of them the picture also shows the route so far. The first picture marks what each sampler read last for the circled point. In the formulas, <span class="tex">h</span> is the length of a step and <span class="tex">z</span> a new random number from <span class="tex">\mathcal{N}(0,1)</span>.</p>
+
+    <div class="sampler-controls">
+      <fieldset class="options">
+        <legend>Steps from noise to data</legend>
+        <label><input type="radio" name="sampler-steps" value="1"><span>1</span></label>
+        <label><input type="radio" name="sampler-steps" value="5"><span>5</span></label>
+        <label><input type="radio" name="sampler-steps" value="20"><span>20</span></label>
+        <label><input type="radio" name="sampler-steps" value="100" checked><span>100</span></label>
+      </fieldset>
+      <fieldset class="options">
+        <legend>Error of the model</legend>
+        <label><input type="radio" name="sampler-error" value="0" checked><span>None</span></label>
+        <label><input type="radio" name="sampler-error" value="0.3"><span>Predicted noise 30% too large</span></label>
+      </fieldset>
+      <div class="buttons">
+        <button type="button" id="new-injected-noise">New injected noise</button>
+        <button type="button" id="circle-route">Circle another point</button>
+      </div>
+    </div>
+    <p class="sampler-caption" id="sampler-caption" aria-live="polite"></p>
+
+    <div class="notes">
+      <div>
+        <h3>Why the two crowds agree</h3>
+        <p>The injected noise spreads the points out, and the score term gathers them again. For a single point the two rarely cancel, so it takes another route.</p>
+        <p>For the whole crowd they balance. At every position, the score term carries as many points towards denser regions as the injected noise carries away from them. With an exact model and small steps, both crowds therefore fit the same curve, although <strong id="switched-value"></strong> of the points end in the other cluster than in the ODE.</p>
+      </div>
+      <div>
+        <h3>Without injected noise, the start decides the end</h3>
+        <p>In the ODE nothing is random. Each start leads to one end, and routes never cross, so the colors are already sorted at the bottom. In the SDE the injected noise has a say as well. Points with the same start can end in different clusters, and the colors are mixed.</p>
+      </div>
+      <div>
+        <h3>The prediction only looks different</h3>
+        <p>A step needs the velocity, and in the SDE also the score. Whatever the model predicts, the sampler first turns it into these two. Here the three predictions are one answer in three forms, even with the error switched on, so the routes must come out the same. Three trained networks would each make errors of their own, and the conversions change their size. Then the three lead to different results.</p>
+      </div>
+      <div>
+        <h3>Why it takes many small steps</h3>
+        <p>Adding noise takes a single jump, because the mixing rule leads straight to any time. The way back has no such rule, only predictions. Each is right for one spot and one time, and a large step keeps following it long after it has gone out of date.</p>
+      </div>
+      <div>
+        <h3>Without injected noise, an error adds up</h3>
+        <p>Switch on the error: at every spot the model now predicts a noise that is 30% too large, and with it a score that is 30% too large. So each step moves its point a little too far towards denser regions, and the crowd gets too narrow.</p>
+        <p>The ODE has nothing that spreads the points out again, so the extra moves of all steps add up. Its bars leave the curve soon after the start and never come back to it.</p>
+      </div>
+      <div>
+        <h3>With injected noise, an old error fades</h3>
+        <p>In the SDE the error even counts twice, in the velocity and in the score term. But the injected noise spreads the points out again. The crowd settles where gathering and spreading balance: a little too narrow, and no worse from step to step.</p>
+        <p>What went wrong many steps ago no longer shows. So the SDE’s bars end much closer to the curve, as long as the steps are small.</p>
+      </div>
+    </div>
+    <p>So a point and the crowd are two different things. The sampler decides which route a single point takes. Where the crowd is at any time is decided by the path. An error of the model, or steps that are too big, give the sampler a say in that as well.</p>
+  </section>
+
+  <p class="back-end"><a class="back" href="#map">← Back to the map</a></p>
+</div>
+
+<div class="view" id="mix" hidden>
+  <!-- ============================================================ 5. the map -->
+  <section aria-labelledby="h-map">
+    <a class="back" href="#map">← Map</a>
+    <h1 id="h-map" tabindex="-1">Three methods, three choices</h1>
+    <p>Here is the map again, now with every option. The gray lines are the usual choices of the three methods, and the black line is yours. In every picture data is at the top and noise at the bottom. Pick a method, then change one choice at a time. What else changes?</p>
+
+    <div class="map mix">
+      <svg class="lines" aria-hidden="true"></svg>
+      <div class="heads">
+        <button type="button" class="head" data-of="ncsn" data-method="ncsn">NCSN <small>2019</small></button>
+        <button type="button" class="head" data-of="ddpm" data-method="ddpm">DDPM <small>2020</small></button>
+        <button type="button" class="head" data-of="flow" data-method="flow">Flow matching <small>2023</small></button>
+      </div>
+      <div class="row" data-row="path" role="radiogroup" aria-labelledby="q-path">
+        <div class="about">
+          <p class="name" id="q-path">Path</p>
+          <p class="question">How does data become noise? <a href="#path">Stage 1</a></p>
+          <p><span aria-hidden="true">⇄</span> Divide the positions by <span class="tex">\alpha_t + \sigma_t</span> and change the timing, and all three are the same path.</p>
+          <p class="status">Where all points are: <b></b></p>
+        </div>
+      <label data-of="ncsn">
+        <input type="radio" name="path" value="ve">
+        <span class="card">
+          <strong>Variance exploding</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>Signal stays, noise grows</span>
+        </span>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </label>
+      <label data-of="ddpm">
+        <input type="radio" name="path" value="vp" checked>
+        <span class="card">
+          <strong>Variance preserving</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>Signal fades, noise fills in</span>
+        </span>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </label>
+      <label data-of="flow">
+        <input type="radio" name="path" value="linear">
+        <span class="card">
+          <strong>Linear</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>Signal and noise trade places evenly</span>
+        </span>
+      </label>
+      </div>
+      <div class="row" data-row="prediction" role="radiogroup" aria-labelledby="q-prediction">
+        <div class="about">
+          <p class="name" id="q-prediction">Prediction</p>
+          <p class="question">What does the model output? <a href="#prediction">Stage 2</a></p>
+          <p>The numbers are the answers at the circled spot. <span aria-hidden="true">⇄</span> Each can be turned into the others.</p>
+          <p class="status">What the model answers: <b></b></p>
+        </div>
+      <label data-of="ncsn">
+        <input type="radio" name="prediction" value="score">
+        <span class="card">
+          <strong>Score <span class="tex">\nabla_x \log p_t</span></strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>Which way does the density rise?</span>
+        </span>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </label>
+      <label data-of="ddpm">
+        <input type="radio" name="prediction" value="noise" checked>
+        <span class="card">
+          <strong>Noise <span class="tex">\epsilon</span></strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>Which noise was mixed into this point?</span>
+        </span>
+        <span class="sign" aria-hidden="true">⇄</span>
+      </label>
+      <label data-of="flow">
+        <input type="radio" name="prediction" value="velocity">
+        <span class="card">
+          <strong>Velocity <span class="tex">v_t</span></strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span>How fast does a point here move?</span>
+        </span>
+      </label>
+      </div>
+      <div class="row" data-row="sampler" role="radiogroup" aria-labelledby="q-sampler">
+        <div class="about">
+          <p class="name" id="q-sampler">Sampler</p>
+          <p class="question">How does noise become data? <a href="#sampler">Stage 3</a></p>
+          <p>The black terms move the points, the dashed ones are not used. <span aria-hidden="true">→</span> Without score term and injected noise, the SDE of the ancestral steps becomes the ODE.</p>
+          <p class="status">Which routes points take: <b></b></p>
+        </div>
+      <div class="kind two">
+        <p><strong>SDE</strong> New randomness in every step</p>
+      <label data-of="ncsn">
+        <input type="radio" name="sampler" value="langevin">
+        <span class="card">
+          <strong>Annealed Langevin</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span class="terms"><span class="off"><span class="unseen">no </span>velocity</span><span>score term</span><span>injected noise</span></span>
+        </span>
+      </label>
+      <label data-of="ddpm">
+        <input type="radio" name="sampler" value="ancestral" checked>
+        <span class="card">
+          <strong>Ancestral steps</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span class="terms"><span>velocity</span><span>score term</span><span>injected noise</span></span>
+        </span>
+      </label>
+        <span class="sign" aria-hidden="true">→</span>
+      </div>
+      <div class="kind">
+        <p><strong>ODE</strong> No randomness</p>
+      <label data-of="flow">
+        <input type="radio" name="sampler" value="ode">
+        <span class="card">
+          <strong>ODE solver</strong>
+          <span class="plot"><canvas aria-hidden="true"></canvas></span>
+          <span class="terms"><span>velocity</span><span class="off"><span class="unseen">no </span>score term</span><span class="off"><span class="unseen">no </span>injected noise</span></span>
+        </span>
+      </label>
+      </div>
+      </div>
+    </div>
+    <p class="verdict" id="map-verdict" aria-live="polite"></p>
+
+    <p>So which differences come from the path, and which from how its information is represented or used? Only the path decides which distributions the points pass through, and even VP, VE and linear differ there only in scale and timing. The prediction is the form in which the information about the path is written down, and each form can be turned into the others. The sampler is the way this information is used. Flow matching follows the ODE, DDPM’s ancestral steps follow the SDE, and NCSN’s Langevin steps keep only its score term and its injected noise. This changes the routes of single points, not the distribution of all of them.</p>
+    <p>So with an exact model and small enough steps, it would not matter what you choose: every combination generates data with the same distribution. In practice the three methods still differ, because real networks make errors and real samplers save steps. Then the scale and timing of the path, the prediction and the sampler all matter.</p>
+  </section>
+</div>
+
+</main>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="js/math.js"></script>
+<script src="js/panel.js"></script>
+<script src="js/spot-panel.js"></script>
+<script src="js/prediction-panel.js"></script>
+<script src="js/sampler-panel.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
